@@ -29,11 +29,28 @@ function countFiles(dir) {
   return n;
 }
 
+function totalBytes(dir) {
+  let n = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) n += totalBytes(p);
+    else if (entry.isFile()) n += statSync(p).size;
+  }
+  return n;
+}
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'app'), join(out, 'app'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+}
+
+// Loud failure, not a silent partial hand-in: an entry with no screenshots
+// or no dossier is not a valid entry, so refuse to finish quietly.
+const shotNames = readdirSync(join(out, 'screenshots')).filter((n) => !n.startsWith('.'));
+if (shotNames.length === 0) {
+  throw new Error('no screenshots copied to ' + join(out, 'screenshots') + ': the entry would be invalid');
 }
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the
@@ -51,7 +68,12 @@ writeFileSync(
   }),
 );
 
+if (!existsSync(join(out, 'dossier.json'))) {
+  throw new Error('dossier.json was not written to ' + out + ': the entry would be invalid');
+}
+
 console.log(`Hearth & Ledger handed in to ${out}`);
-console.log(`  app files: ${countFiles(join(out, 'app'))}`);
-console.log(`  screenshots: ${readdirSync(join(out, 'screenshots')).join(', ')}`);
+console.log(`  app files: ${countFiles(join(out, 'app'))} (${totalBytes(join(out, 'app'))} bytes)`);
+console.log(`  screenshots (${shotNames.length}): ${shotNames.join(', ')}`);
 console.log(`  dossier.json: ${statSync(join(out, 'dossier.json')).size} bytes`);
+console.log(`  output total: ${totalBytes(out)} bytes`);
